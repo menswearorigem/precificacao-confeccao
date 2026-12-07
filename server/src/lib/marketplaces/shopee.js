@@ -277,6 +277,37 @@ async function buscarEnviosPedidos(credenciais, orderSns) {
   return detalhes;
 }
 
+// ---------- Estado de destino (07/12/2026) ----------
+// O get_order_detail devolve o recipient_address inteiro como "****" nesta
+// conta (inclusive estado e CEP). Dois caminhos oficiais trazem o destino:
+//  1) get_buyer_invoice_info — dados do comprador para a NF-e (no Brasil a
+//     nota exige o endereço), até 100 pedidos por chamada;
+//  2) get_shipping_document_data_info — dados da etiqueta, 1 pedido por vez,
+//     só depois que o envio foi organizado (há package_number).
+// As duas devolvem a resposta CRUA: quem lê (lib/destinoPedido.js) procura o
+// estado/CEP de forma tolerante e guarda só a sigla.
+async function buscarDadosNotaComprador(credenciais, orderSns) {
+  const lista = [];
+  for (let i = 0; i < orderSns.length; i += 50) {
+    const lote = orderSns.slice(i, i + 50);
+    if (!lote.length) continue;
+    const data = await chamarDaLoja('/api/v2/order/get_buyer_invoice_info', {
+      ...credenciais, method: 'POST', body: { queries: lote.map((sn) => ({ order_sn: sn })) },
+    });
+    lista.push(...(data.response?.invoice_info_list || data.invoice_info_list || []));
+  }
+  return lista;
+}
+
+async function buscarDadosEtiqueta(credenciais, orderSn, packageNumber) {
+  const body = { order_sn: orderSn };
+  if (packageNumber) body.package_number = packageNumber;
+  const data = await chamarDaLoja('/api/v2/logistics/get_shipping_document_data_info', {
+    ...credenciais, method: 'POST', body,
+  });
+  return data.response || data;
+}
+
 // ---------- Conciliação financeira (escrow) ----------
 // `escrow_amount` é o valor que a Shopee efetivamente repassa ao vendedor
 // naquele pedido: já é líquido de comissão, taxa de serviço, taxa de
@@ -2027,4 +2058,6 @@ module.exports = {
   mapearTransacaoCarteira,
   // Expedição (28/09/2026)
   buscarEnviosPedidos,
+  buscarDadosNotaComprador,
+  buscarDadosEtiqueta,
 };

@@ -69,23 +69,49 @@ function normalizarUF(valor) {
   return null;
 }
 
+// CEP -> UF pelas faixas dos Correios. É o que salva o pedido quando a
+// plataforma manda o CEP mas não o estado. CEP mascarado ("****") não casa.
+const FAIXAS_CEP = [
+  [1000, 19999, 'SP'], [20000, 28999, 'RJ'], [29000, 29999, 'ES'], [30000, 39999, 'MG'],
+  [40000, 48999, 'BA'], [49000, 49999, 'SE'], [50000, 56999, 'PE'], [57000, 57999, 'AL'],
+  [58000, 58999, 'PB'], [59000, 59999, 'RN'], [60000, 63999, 'CE'], [64000, 64999, 'PI'],
+  [65000, 65999, 'MA'], [66000, 68899, 'PA'], [68900, 68999, 'AP'], [69000, 69299, 'AM'],
+  [69300, 69399, 'RR'], [69400, 69899, 'AM'], [69900, 69999, 'AC'], [70000, 72799, 'DF'],
+  [72800, 72999, 'GO'], [73000, 73699, 'DF'], [73700, 76799, 'GO'], [76800, 76999, 'RO'],
+  [77000, 77999, 'TO'], [78000, 78899, 'MT'], [79000, 79999, 'MS'], [80000, 87999, 'PR'],
+  [88000, 89999, 'SC'], [90000, 99999, 'RS'],
+];
+function ufPorCep(valor) {
+  if (valor === null || valor === undefined) return null;
+  const digitos = String(valor).replace(/\D/g, '');
+  if (digitos.length !== 8) return null;
+  const prefixo = Number(digitos.slice(0, 5));
+  const faixa = FAIXAS_CEP.find(([de, ate]) => prefixo >= de && prefixo <= ate);
+  return faixa ? faixa[2] : null;
+}
+
 // `endereco` é o que a rota extrai de pedido_envio.bruto, por plataforma:
-//   ml  — envio.receiver_address.state            ({ id: 'BR-SP', name: 'São Paulo' })
-//   sh  — recipient_address.state                 ('São Paulo')
-//   tk  — recipient_address.district_info         ([{ address_level_name: 'State', address_name: '...' }])
-//   tk2 — recipient_address.state                 (quando vier direto)
-//   uf  — sigla do cadastro do cliente (painel da venda direta)
-// Só o formato do Mercado Livre foi conferido contra a documentação; os da
-// Shopee e da TikTok são lidos de forma tolerante e, se não reconhecidos, o
-// pedido fica "sem estado" — nunca com estado inventado.
+//   hub   — destino_hub.uf: estado que o próprio Hub buscou à parte (Shopee,
+//           que mascara o endereço do pedido; ver lib/destinoPedido.js)
+//   mld   — envio.destination.shipping_address.state  (ML, formato novo, x-format-new)
+//   ml    — envio.receiver_address.state              (ML, formato antigo)
+//   sh    — recipient_address.state                   (Shopee/Shein; "****" quando mascarado)
+//   tk    — recipient_address.district_info           (TikTok: [{ address_level_name: 'State', ... }])
+//   tk2   — recipient_address.state                   (quando vier direto)
+//   uf    — sigla do cadastro do cliente (painel da venda direta)
+//   cepMl / cepTk / cepSh — CEP de destino, último recurso (faixas dos Correios)
+// Ordem: o estado escrito pela plataforma primeiro; o CEP só se não houver.
+// Nunca o endereço de ORIGEM (envio.origin, que é o depósito em Goiânia).
 function ufDoEndereco(endereco) {
   if (!endereco) return null;
-  const direta = normalizarUF(endereco.ml) || normalizarUF(endereco.sh) || normalizarUF(endereco.tk2) || normalizarUF(endereco.uf);
+  const direta = normalizarUF(endereco.hub) || normalizarUF(endereco.mld) || normalizarUF(endereco.ml)
+    || normalizarUF(endereco.sh) || normalizarUF(endereco.tk2) || normalizarUF(endereco.uf);
   if (direta) return direta;
   const niveis = Array.isArray(endereco.tk) ? endereco.tk : [];
   const estado = niveis.find((n) => /^(state|estado|province|provincia)$/i.test(String(n?.address_level_name || '').trim()))
     || niveis.find((n) => String(n?.address_level || '').toUpperCase() === 'L1');
-  return normalizarUF(estado?.address_name ?? estado?.name ?? null);
+  return normalizarUF(estado?.address_name ?? estado?.iso_code ?? estado?.name ?? null)
+    || ufPorCep(endereco.cepMl) || ufPorCep(endereco.cepTk) || ufPorCep(endereco.cepSh);
 }
 
 const arred = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -319,6 +345,6 @@ function montarPainel({ hoje, agora = new Date(), pedidos = [], itens = [], ende
 }
 
 module.exports = {
-  ESTADOS, normalizarUF, ufDoEndereco, minutoDoDia, somarDias,
+  ESTADOS, normalizarUF, ufDoEndereco, ufPorCep, minutoDoDia, somarDias,
   agruparVendas, curvaDoDia, ranquear, montarPainel, PASSO_CURVA_MIN,
 };
