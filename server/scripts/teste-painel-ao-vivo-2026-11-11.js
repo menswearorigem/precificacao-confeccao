@@ -43,6 +43,24 @@ function parteLib() {
 
   const u = lib.ufDoEndereco;
   conferir('Mercado Livre (receiver_address.state)', u({ ml: { id: 'BR-MG', name: 'Minas Gerais' } }) === 'MG');
+  // 07/12/2026: formatos reais conferidos na produção.
+  conferir('Mercado Livre formato novo (destination.shipping_address.state)', u({ mld: { id: 'BR-DF', name: 'Distrito Federal' } }) === 'DF');
+  conferir('Mercado Livre: destino vence o formato antigo', u({ mld: { id: 'BR-MG' }, ml: null }) === 'MG');
+  conferir('Shopee mascarada ("****") sem destino_hub -> nulo', u({ sh: '****', cepSh: '****' }) === null);
+  conferir('Shopee mascarada com destino_hub.uf -> usa o do Hub', u({ hub: 'PE', sh: '****' }) === 'PE');
+  conferir('TikTok com sigla em address_name ("RJ")', u({ tk: [{ address_level: 'L1', address_level_name: 'state', address_name: 'RJ', iso_code: 'RJ' }] }) === 'RJ');
+  conferir('só CEP (TikTok postal_code 25912140) -> RJ', u({ cepTk: '25912140' }) === 'RJ');
+  conferir('CEP 72800-000 -> GO, 73000-000 -> DF, 69301-000 -> RR', lib.ufPorCep('72800-000') === 'GO' && lib.ufPorCep('73000000') === 'DF' && lib.ufPorCep('69301-000') === 'RR');
+  conferir('CEP 01001-000 -> SP, 99999-999 -> RS, 7 dígitos -> nulo', lib.ufPorCep('01001-000') === 'SP' && lib.ufPorCep('99999999') === 'RS' && lib.ufPorCep('7400000') === null);
+  {
+    const d = require('../src/lib/destinoPedido');
+    conferir('NF-e da Shopee: address_breakdown.state', d.extrairUF(d.parteDoComprador({ order_sn: 'X', invoice_detail: { name: '****', address_breakdown: { state: 'Bahia', city: 'Salvador' } } })) === 'BA');
+    conferir('NF-e da Shopee: só o texto do endereço com CEP', d.extrairUF(d.parteDoComprador({ invoice_detail: { address: 'Rua A, 10, Centro, Curitiba, 80010-000' } })) === 'PR');
+    conferir('etiqueta: ignora o remetente (Goiânia) e lê o destinatário', d.extrairUF(d.parteDoComprador({ sender_address_info: { state: 'Goiás' }, recipient_address_info: { state: 'Ceará' } })) === 'CE');
+    conferir('etiqueta só com remetente -> nulo (nunca o depósito)', d.extrairUF(d.parteDoComprador({ sender_address_info: { state: 'Goiás' } }) || {}) === null);
+    conferir('Shein: guarda só estado/cidade/CEP', JSON.stringify(d.destinoShein({ receiveMsg: { province: 'SP', city: 'Campinas', zipCode: '13010-000', name: 'Fulana', phone: '1' } })) === JSON.stringify({ recipient_address: { state: 'SP', city: 'Campinas', zipcode: '13010-000' } }));
+    conferir('Shein sem região -> nada', JSON.stringify(d.destinoShein({ orderNo: '1' })) === '{}');
+  }
   conferir('Shopee (recipient_address.state, por extenso)', u({ sh: 'Paraná' }) === 'PR');
   conferir('TikTok (district_info nível "State")', u({ tk: [
     { address_level: 'L0', address_level_name: 'Country', address_name: 'Brazil' },

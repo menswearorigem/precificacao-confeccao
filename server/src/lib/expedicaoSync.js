@@ -30,6 +30,7 @@ const shein = require('./marketplaces/shein');
 const {
   normalizarEnvioML, normalizarEnvioShopee, normalizarEnvioTikTok, normalizarEnvioShein, lerAgendaML,
 } = require('./expedicaoEnvio');
+const { destinoShein, enriquecerDestinoShopee } = require('./destinoPedido');
 
 const LIMITE_ML = 120;
 const LIMITE_LOTE = 300;
@@ -88,7 +89,13 @@ async function gravarEnvio(pedidoId, integracao, linha, bruto, erro = null) {
         transportadora = COALESCE(EXCLUDED.transportadora, pedido_envio.transportadora),
         codigo_rastreio = COALESCE(EXCLUDED.codigo_rastreio, pedido_envio.codigo_rastreio),
         sla_plataforma = COALESCE(EXCLUDED.sla_plataforma, pedido_envio.sla_plataforma),
-        bruto = COALESCE(EXCLUDED.bruto, pedido_envio.bruto),
+        -- destino_hub (estado buscado à parte, lib/destinoPedido.js) não vem da
+        -- plataforma nesta leitura: sobrevive a cada nova gravação do bruto.
+        bruto = CASE
+          WHEN EXCLUDED.bruto IS NULL THEN pedido_envio.bruto
+          WHEN pedido_envio.bruto ? 'destino_hub' AND NOT (EXCLUDED.bruto ? 'destino_hub')
+            THEN EXCLUDED.bruto || jsonb_build_object('destino_hub', pedido_envio.bruto -> 'destino_hub')
+          ELSE EXCLUDED.bruto END,
         erro = EXCLUDED.erro,
         consultado_em = now(),
         enviado_detectado_em = COALESCE(pedido_envio.enviado_detectado_em,
@@ -247,7 +254,10 @@ async function sincronizarShein(integracao, pedidos) {
         requestPrintTime: d.requestPrintTime, requestHandoverTime: d.requestHandoverTime,
         // O Painel ao vivo lê o estado de destino deste caminho (mesmo da
         // Shopee). A Shein só manda a região quando a logística não é a dela.
-        ...(d.receiveMsg?.province ? { recipient_address: { state: d.receiveMsg.province, city: d.receiveMsg.city || null } } : {}),
+        // 07/12/2026: além da região, o CEP (quando vier), para o painel ler
+        // pelas faixas dos Correios. Só estado, cidade e CEP: nome, rua e
+        // telefone do comprador não são guardados.
+        ...destinoShein(d),
       });
       ok += 1;
     }
@@ -272,6 +282,15 @@ async function sincronizarEnvios(integracao) {
     else if (integracao.marketplace === 'shein') resultado = await sincronizarShein(integracao, pedidos);
     else resultado = await sincronizarTikTok(integracao, pedidos);
   }
+  // Shopee mascara o endereço no detalhe do pedido ("****" até no CEP): o
+  // estado de destino é buscado à parte, uma vez por pedido.
+  let destino = null;
+  if (integracao.marketplace === 'shopee') {
+    destino = await enriquecerDestinoShopee(integracao).catch((err) => {
+      console.error(`[expedicao] destino Shopee ${integracao.id}:`, err.message);
+      return { erro: err.message };
+    });
+  }
   if (integracao.marketplace === 'mercado_livre') {
     await sincronizarAgendaML(integracao).catch((err) => {
       console.error(`[expedicao] agenda ML ${integracao.id}:`, err.message);
@@ -285,7 +304,7 @@ async function sincronizarEnvios(integracao) {
            ultimo_erro = EXCLUDED.ultimo_erro`,
     [integracao.id, resultado.ok, resultado.ultimoErro]
   );
-  return { consultados: pedidos.length, gravados: resultado.ok, erro: resultado.ultimoErro };
+  return { consultados: pedidos.length, gravados: resultado.ok, erro: resultado.ultimoErro, ...(destino ? { destino } : {}) };
 }
 
 module.exports = { sincronizarEnvios, gravarEnvio, pedidosParaConsultar };

@@ -99,10 +99,15 @@ async function lerPainel() {
     pool.query(
       `SELECT pv.id, ${GRUPO_MKT} AS grupo,
               jsonb_build_object(
-                'ml',  pe.bruto #> '{envio,receiver_address,state}',
-                'sh',  pe.bruto #> '{recipient_address,state}',
-                'tk',  pe.bruto #> '{recipient_address,district_info}',
-                'tk2', pe.bruto #> '{recipient_address,state}'
+                'hub',   pe.bruto #> '{destino_hub,uf}',
+                'mld',   pe.bruto #> '{envio,destination,shipping_address,state}',
+                'ml',    pe.bruto #> '{envio,receiver_address,state}',
+                'sh',    pe.bruto #> '{recipient_address,state}',
+                'tk',    pe.bruto #> '{recipient_address,district_info}',
+                'tk2',   pe.bruto #> '{recipient_address,state}',
+                'cepMl', pe.bruto #> '{envio,destination,shipping_address,zip_code}',
+                'cepTk', pe.bruto #> '{recipient_address,postal_code}',
+                'cepSh', pe.bruto #> '{recipient_address,zipcode}'
               ) AS endereco
          FROM pedidos_venda pv
          JOIN pedido_envio pe ON pe.pedido_id = pv.id
