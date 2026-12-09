@@ -11,13 +11,12 @@ import WikImportarFichaCustoCard from '../components/WikImportarFichaCustoCard';
 import WikFichaCustoDiagnosticoCard from '../components/WikFichaCustoDiagnosticoCard';
 import logoMercadoLivre from '../assets/logos/mercado-livre.png';
 import logoShopee from '../assets/logos/shopee.png';
-import logoTiktokShop from '../assets/logos/tiktok-shop.svg';
-import logoShein from '../assets/logos/shein.svg';
+import { ImagemLogoTema, LOGO_TEMA } from '../lib/canalMarketplace';
 import logoWikSistemas from '../assets/logos/wik.png';
 import { CampoTextoLimitado } from '../components/campos';
 import ErroIntegracao from '../components/ErroIntegracao';
 
-// Logos reais como arquivo SVG no repositório (client/src/assets/logos) —
+// Logos reais como arquivo no repositório (client/src/assets/logos) —
 // nada de URL externa nem selo com só a cor de marca (que era o que existia
 // antes disso).
 const MARKETPLACES = {
@@ -44,7 +43,7 @@ const MARKETPLACES = {
     campoSecret: 'App Secret',
     campoServiceId: 'Service ID',
     ajuda: 'Crie o app em Partner Center → App & Service e registre o App Key/Secret e o Service ID aqui.',
-    logo: logoTiktokShop,
+    logo: LOGO_TEMA.tiktok_shop,
   },
   // Shein (17/11/2026): APP_ID e APP_Secretkey ficam em open.sheincorp.com →
   // Gerenciamento de aplicativos → HBN Hub → Informações básicas. O símbolo é
@@ -55,7 +54,7 @@ const MARKETPLACES = {
     campoId: 'APP_ID',
     campoSecret: 'APP_Secretkey',
     ajuda: 'Em open.sheincorp.com → Gerenciamento de aplicativos → HBN Hub → Informações básicas, copie o APP_ID e o APP_Secretkey (botão "Visualizar"). Depois de salvar, clique em "Conectar" estando logado com a conta PRINCIPAL da loja no painel do vendedor da Shein.',
-    logo: logoShein,
+    logo: LOGO_TEMA.shein,
   },
 };
 
@@ -63,7 +62,9 @@ function MarketplaceLogo({ marketplace, size = 30 }) {
   const info = MARKETPLACES[marketplace];
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-      <img src={info.logo} alt="" width={size} height={size} style={{ borderRadius: size * 0.22, flexShrink: 0 }} />
+      {typeof info.logo === 'string'
+        ? <img src={info.logo} alt="" width={size} height={size} style={{ borderRadius: size * 0.22, flexShrink: 0 }} />
+        : <ImagemLogoTema claro={info.logo.claro} escuro={info.logo.escuro} width={size} height={size} style={{ flexShrink: 0 }} />}
       <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: size * 0.6, color: 'var(--leather-ink)' }}>
         {info.label}
       </span>

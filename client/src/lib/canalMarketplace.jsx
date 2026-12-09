@@ -16,6 +16,10 @@ import { Handshake, ShoppingBag, Music2, Shirt, Store } from 'lucide-react';
 import { PLATAFORMA_LABEL } from './marketplaces';
 import logoMercadoLivre from '../assets/logos/mercado-livre.png';
 import logoShopee from '../assets/logos/shopee.png';
+import logoTiktokClaro from '../assets/logos/tiktok-shop-claro.png';
+import logoTiktokEscuro from '../assets/logos/tiktok-shop-escuro.png';
+import logoSheinClaro from '../assets/logos/shein-claro.png';
+import logoSheinEscuro from '../assets/logos/shein-escuro.png';
 
 // Prefixo curto por plataforma — é como a casa fala ("MELI Origem",
 // "Shopee Hoggar"). O nome da loja vem do cadastro da conexão.
@@ -34,12 +38,31 @@ export const PREFIXO_PLATAFORMA = {
 // Substitui o `IconePlataforma` que existia só dentro de Métricas (e que
 // conhecia apenas Mercado Livre e Shopee, com cor de marca escrita à mão no
 // meio do arquivo) — agora é um componente só, usado por todas as telas.
-// Logos oficiais (arquivos enviados pela dona, 16/09/2026). Plataforma sem
-// arquivo ainda (TikTok Shop, Shein) continua com o símbolo desenhado.
+// Logos oficiais (arquivos enviados pela dona, 16/09/2026; TikTok Shop e Shein
+// em 09/12/2026). Mercado Livre e Shopee usam um arquivo só, num chip branco
+// nos dois temas. TikTok Shop e Shein têm duas versões — uma para o modo claro
+// e outra para o escuro — porque o preto de uma some sobre o fundo escuro.
 const LOGO = {
   mercado_livre: logoMercadoLivre,
   shopee: logoShopee,
 };
+
+export const LOGO_TEMA = {
+  tiktok_shop: { claro: logoTiktokClaro, escuro: logoTiktokEscuro },
+  shein: { claro: logoSheinClaro, escuro: logoSheinEscuro },
+};
+
+// Desenha as duas versões e deixa o CSS mostrar só a do tema ativo
+// (`.logo-tema-claro` / `.logo-tema-escuro`, em theme.css). Assim a troca de
+// tema não precisa de estado e vale também para o tema "sistema".
+export function ImagemLogoTema({ claro, escuro, className = '', ...resto }) {
+  return (
+    <>
+      <img src={claro} alt="" draggable={false} className={`logo-tema-claro ${className}`} {...resto} />
+      <img src={escuro} alt="" draggable={false} className={`logo-tema-escuro ${className}`} {...resto} />
+    </>
+  );
+}
 
 const SIMBOLO = {
   mercado_livre: Handshake,
@@ -109,16 +132,19 @@ export function SeloPlataforma({ chave, size = 16, title }) {
   const alvo = chaveDaPlataforma(chave);
   const Icone = SIMBOLO[alvo] || Store;
   const logo = LOGO[alvo];
+  const logoTema = LOGO_TEMA[alvo];
   return (
     <span
-      className={`selo-plataforma ${alvo ? `plataforma-${alvo}` : 'selo-plataforma-desconhecida'}${logo ? ' com-logo' : ''}`}
+      className={`selo-plataforma ${alvo ? `plataforma-${alvo}` : 'selo-plataforma-desconhecida'}${logo ? ' com-logo' : ''}${logoTema ? ' com-logo-tema' : ''}`}
       style={{ '--selo-size': `${size}px` }}
       title={title || PLATAFORMA_LABEL[alvo] || 'Canal não identificado'}
       aria-label={PLATAFORMA_LABEL[alvo] || 'Canal não identificado'}
     >
-      {logo
-        ? <img src={logo} alt="" draggable={false} />
-        : <Icone size={Math.round(size * 0.58)} strokeWidth={2.3} />}
+      {logoTema
+        ? <ImagemLogoTema claro={logoTema.claro} escuro={logoTema.escuro} />
+        : logo
+          ? <img src={logo} alt="" draggable={false} />
+          : <Icone size={Math.round(size * 0.58)} strokeWidth={2.3} />}
     </span>
   );
 }
